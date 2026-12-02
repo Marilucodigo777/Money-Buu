@@ -1,0 +1,89 @@
+{
+  "versao": 1,
+  "categorias": [
+    {
+      "id": 1,
+      "nome": "Salário"
+    },
+    {
+      "id": 2,
+      "nome": "Alimentação"
+    },
+    {
+      "id": 3,
+      "nome": "Moradia"
+    },
+    {
+      "id": 4,
+      "nome": "Transporte"
+    },
+    {
+      "id": 5,
+      "nome": "Lazer"
+    },
+    {
+      "id": 6,
+      "nome": "Saúde"
+    },
+    {
+      "id": 7,
+      "nome": "Outros"
+    }
+  ],
+  "contas": [
+    {
+      "id": 1,
+      "nome": "Derrota",
+      "saldoInicial": 0,
+      "envelopes": []
+    },
+    {
+      "id": 2,
+      "nome": "pobreza",
+      "saldoInicial": 0,
+      "envelopes": []
+    },
+    {
+      "id": 3,
+      "nome": "morteAosPobres",
+      "saldoInicial": 1000,
+      "envelopes": []
+    },
+    {
+      "id": 4,
+      "nome": "todos",
+      "saldoInicial": 10,
+      "envelopes": []
+    }
+  ],
+  "transacoes": [
+    {
+      "id": 1,
+      "tipo": "RECEITA",
+      "data": "2026-11-26",
+      "valor": 20,
+      "descricao": "tá liso, dorme",
+      "categoriaId": 2,
+      "contaId": 2
+    },
+    {
+      "id": 2,
+      "tipo": "DESPESA",
+      "data": "2026-11-26",
+      "valor": 20,
+      "descricao": "oh pobreza",
+      "categoriaId": 2,
+      "contaId": 2
+    },
+    {
+      "id": 3,
+      "tipo": "TRANSFERENCIA",
+      "data": "2026-11-26",
+      "valor": 10,
+      "descricao": "me mate logo",
+      "categoriaId": null,
+      "origemId": 4,
+      "destinoId": 3
+    }
+  ]
+}
