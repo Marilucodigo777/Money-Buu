@@ -1,0 +1,152 @@
+package Telas;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.*;
+import java.util.function.ObjDoubleConsumer;
+
+public class TelaNovaConta extends JDialog {
+    private static final Color AZUL_MARINHO = new Color(0x14304F);
+    private static final Color MARROM_BOTAO = new Color(0x4A140C);
+    private static final Color CAMPO_ESCURO = new Color(0x3A0F09);
+    private static final Color BORDA_CLARA  = new Color(0xF4EDE4);
+
+    private final JTextField campoNome = new JTextField("Carteira");
+    private final JTextField campoSaldo = new JTextField("0,00");
+    private final ObjDoubleConsumer<String> aoCriarConta;
+    private boolean criadaComSucesso = false;
+
+    // Você pode passar (nome, saldo) -> { ... chama Conta / RepositorioJson ... } sem mexer nas classes deles
+    public TelaNovaConta(Frame owner, ObjDoubleConsumer<String> aoCriarConta) {
+        super(owner, "Nova conta", true);
+        this.aoCriarConta = aoCriarConta;
+
+        JPanel painel = new JPanel(new BorderLayout(0, 16));
+        painel.setBackground(AZUL_MARINHO);
+        painel.setBorder(new EmptyBorder(20, 24, 20, 24));
+
+        JLabel titulo = new JLabel("Nova conta");
+        titulo.setForeground(Color.WHITE);
+        titulo.setFont(new Font("SansSerif", Font.BOLD, 24));
+        painel.add(titulo, BorderLayout.NORTH);
+
+        JPanel formulario = new JPanel();
+        formulario.setLayout(new BoxLayout(formulario, BoxLayout.Y_AXIS));
+        formulario.setOpaque(false);
+
+        JLabel lblNome = criarRotulo("Nome");
+        estilizarCampo(campoNome);
+
+        JLabel lblSaldo = criarRotulo("Saldo inicial (R$)");
+        estilizarCampo(campoSaldo);
+
+        JLabel lblAjuda = new JLabel(
+                "<html>Saldo vazio vira R$ 0,00. Valor negativo mostra o erro da ValorInvalidoException.</html>"
+        );
+        lblAjuda.setForeground(new Color(0xCBD5E1));
+        lblAjuda.setFont(new Font("SansSerif", Font.PLAIN, 12));
+
+        formulario.add(lblNome);
+        formulario.add(Box.createVerticalStrut(6));
+        formulario.add(campoNome);
+        formulario.add(Box.createVerticalStrut(14));
+        formulario.add(lblSaldo);
+        formulario.add(Box.createVerticalStrut(6));
+        formulario.add(campoSaldo);
+        formulario.add(Box.createVerticalStrut(10));
+        formulario.add(lblAjuda);
+
+        painel.add(formulario, BorderLayout.CENTER);
+
+        JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        acoes.setOpaque(false);
+
+        JButton btnCancelar = new JButton("Cancelar");
+        estilizarBotaoSecundario(btnCancelar);
+        btnCancelar.addActionListener(e -> dispose());
+
+        JButton btnCriar = new JButton("Criar conta");
+        estilizarBotaoDestaque(btnCriar);
+        btnCriar.setFont(new Font("SansSerif", Font.BOLD, 15));
+        btnCriar.addActionListener(e -> salvar());
+
+        acoes.add(btnCancelar);
+        acoes.add(btnCriar);
+        painel.add(acoes, BorderLayout.SOUTH);
+
+        setContentPane(painel);
+        setSize(420, 340);
+        setLocationRelativeTo(owner);
+    }
+
+    private JLabel criarRotulo(String texto) {
+        JLabel label = new JLabel(texto);
+        label.setForeground(Color.WHITE);
+        label.setFont(new Font("SansSerif", Font.PLAIN, 15));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return label;
+    }
+
+    private void estilizarCampo(JTextField campo) {
+        campo.setBackground(CAMPO_ESCURO);
+        campo.setForeground(Color.WHITE);
+        campo.setCaretColor(Color.WHITE);
+        campo.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDA_CLARA, 1),
+                new EmptyBorder(8, 10, 8, 10)
+        ));
+    }
+
+    private void estilizarBotaoDestaque(JButton botao) {
+        botao.setBackground(MARROM_BOTAO);
+        botao.setForeground(Color.WHITE);
+        botao.setFocusPainted(false);
+        botao.setBorder(BorderFactory.createLineBorder(BORDA_CLARA, 2));
+        botao.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+
+    private void estilizarBotaoSecundario(JButton botao) {
+        botao.setBackground(AZUL_MARINHO);
+        botao.setForeground(Color.WHITE);
+        botao.setFocusPainted(false);
+        botao.setBorder(BorderFactory.createLineBorder(BORDA_CLARA, 1));
+        botao.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+
+    private void salvar() {
+        String nome = campoNome.getText().trim();
+        String textoSaldo = campoSaldo.getText().trim().replace(",", ".");
+
+        if (nome.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Informe o nome da conta.", "Atenção", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            double saldoInicial = textoSaldo.isEmpty() ? 0.0 : Double.parseDouble(textoSaldo);
+            if (saldoInicial < 0) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "O saldo inicial não pode ser negativo.",
+                        "ValorInvalidoException",
+                        JOptionPane.ERROR_MESSAGE
+                );
+                return;
+            }
+
+            if (aoCriarConta != null) {
+                aoCriarConta.accept(nome, saldoInicial);
+            }
+            criadaComSucesso = true;
+            dispose();
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Valor de saldo inválido.", "Erro", JOptionPane.ERROR_MESSAGE);
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(), "Erro", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    public boolean isCriadaComSucesso() {
+        return criadaComSucesso;
+    }
+}
