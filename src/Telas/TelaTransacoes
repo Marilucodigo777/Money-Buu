@@ -1,0 +1,312 @@
+package Telas;
+
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.border.EmptyBorder;
+
+import modelo.Categoria;
+import modelo.Conta;
+import modelo.Despesa;
+import modelo.Receita;
+import modelo.Transacao;
+import modelo.Transferencia;
+
+/**
+ * Janela de nova transação e de edição (RF02 e RF04).
+ * Uma janela só para os três tipos: o seletor no topo troca entre Receita, Despesa e Transferência.
+ * Na edição o tipo e as contas ficam travados, porque o modelo só permite mudar
+ * data, valor, descrição e categoria (Conta.editarTransacao).
+ */
+public class TelaTransacao extends JDialog {
+    public static final String RECEITA = "RECEITA";
+    public static final String DESPESA = "DESPESA";
+    public static final String TRANSFERENCIA = "TRANSFERENCIA";
+
+    private static final String SEM_CATEGORIA = "(sem categoria)";
+
+    private final GerenciadorDados dados;
+    private final Transacao emEdicao;    // null = nova transação
+    private final Conta contaDaEdicao;
+    private String tipo;
+    private boolean salvaComSucesso = false;
+
+    private final JToggleButton btnReceita = criarOpcaoTipo("Receita");
+    private final JToggleButton btnDespesa = criarOpcaoTipo("Despesa");
+    private final JToggleButton btnTransferencia = criarOpcaoTipo("Transferência");
+
+    private final JComboBox<Conta> comboConta = Tema.combo();
+    private final JComboBox<Conta> comboDestino = Tema.combo();
+    private final JComboBox<Object> comboCategoria = Tema.combo();
+    private final JTextField campoDescricao = Tema.campo("");
+    private final JTextField campoValor = Tema.campo("");
+    private final JTextField campoData = Tema.campo(LocalDate.now().format(Tema.FORMATO_DATA));
+
+    private final JLabel lblConta = Tema.rotulo("Conta");
+    private JPanel linhaDestino;
+    private JPanel linhaCategoria;
+
+    // ---------- "Fábricas": deixam claro de onde a janela está sendo aberta ----------
+
+    public static TelaTransacao paraNova(JFrame dono, GerenciadorDados dados, Conta conta, String tipo) {
+        return new TelaTransacao(dono, dados, conta, tipo, null);
+    }
+
+    public static TelaTransacao paraEditar(JFrame dono, GerenciadorDados dados, Conta conta, Transacao t) {
+        return new TelaTransacao(dono, dados, conta, t.getTipo(), t);
+    }
+
+    private TelaTransacao(JFrame dono, GerenciadorDados dados, Conta conta, String tipo, Transacao emEdicao) {
+        super(dono, emEdicao == null ? "Nova transação" : "Editar transação", true);
+        this.dados = dados;
+        this.emEdicao = emEdicao;
+        this.contaDaEdicao = conta;
+        this.tipo = tipo;
+
+        JPanel raiz = new JPanel(new BorderLayout(0, 16));
+        raiz.setBackground(Tema.AZUL_MARINHO);
+        raiz.setBorder(new EmptyBorder(20, 26, 20, 26));
+
+        String textoTitulo = emEdicao == null ? "Nova transação" : "Editar transação #" + emEdicao.getId();
+        JPanel cabeca = Tema.painelTransparente();
+        cabeca.setLayout(new BorderLayout(0, 14));
+        cabeca.add(Tema.titulo(textoTitulo), BorderLayout.NORTH);
+        cabeca.add(montarSeletorDeTipo(), BorderLayout.CENTER);
+        raiz.add(cabeca, BorderLayout.NORTH);
+
+        raiz.add(montarFormulario(conta), BorderLayout.CENTER);
+        raiz.add(montarBotoes(), BorderLayout.SOUTH);
+
+        if (emEdicao != null) {
+            preencherParaEdicao();
+        }
+        aplicarTipo(tipo);
+
+        setContentPane(raiz);
+        setSize(480, 600);
+        setLocationRelativeTo(dono);
+    }
+
+    private JToggleButton criarOpcaoTipo(String texto) {
+        JToggleButton botao = new JToggleButton(texto);
+        botao.setFont(Tema.TEXTO_NEGRITO);
+        botao.setFocusPainted(false);
+        botao.setOpaque(true);
+        botao.setForeground(Tema.TEXTO);
+        botao.setBackground(Tema.CAMPO_ESCURO);
+        botao.setBorder(new EmptyBorder(8, 8, 8, 8));
+        return botao;
+    }
+
+    private JPanel montarSeletorDeTipo() {
+        JPanel seletor = new JPanel(new GridLayout(1, 3, 4, 0));
+        seletor.setBackground(Tema.CAMPO_ESCURO);
+        seletor.setBorder(new EmptyBorder(4, 4, 4, 4));
+        ButtonGroup grupo = new ButtonGroup();
+        grupo.add(btnReceita);
+        grupo.add(btnDespesa);
+        grupo.add(btnTransferencia);
+        btnReceita.addActionListener(e -> aplicarTipo(RECEITA));
+        btnDespesa.addActionListener(e -> aplicarTipo(DESPESA));
+        btnTransferencia.addActionListener(e -> aplicarTipo(TRANSFERENCIA));
+        seletor.add(btnReceita);
+        seletor.add(btnDespesa);
+        seletor.add(btnTransferencia);
+        return seletor;
+    }
+
+    private JPanel montarFormulario(Conta contaInicial) {
+        JPanel form = Tema.painelTransparente();
+        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
+
+        DefaultListCellRenderer nomeDaConta = new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> lista, Object valor, int i,
+                                                          boolean sel, boolean foco) {
+                Object texto = (valor instanceof Conta c) ? c.getNome() : valor;
+                return super.getListCellRendererComponent(lista, texto, i, sel, foco);
+            }
+        };
+        for (Conta c : dados.getContas()) {
+            comboConta.addItem(c);
+            comboDestino.addItem(c);
+        }
+        comboConta.setRenderer(nomeDaConta);
+        comboDestino.setRenderer(nomeDaConta);
+        comboConta.setSelectedItem(contaInicial);
+        selecionarOutraConta(comboDestino, contaInicial);
+
+        comboCategoria.addItem(SEM_CATEGORIA);
+        for (Categoria c : dados.getCategorias()) {
+            comboCategoria.addItem(c);
+        }
+        comboCategoria.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> lista, Object valor, int i,
+                                                          boolean sel, boolean foco) {
+                Object texto = (valor instanceof Categoria c) ? c.getNome() : valor;
+                return super.getListCellRendererComponent(lista, texto, i, sel, foco);
+            }
+        });
+
+        JPanel linhaConta = new JPanel(new BorderLayout(0, 5));
+        linhaConta.setOpaque(false);
+        linhaConta.add(lblConta, BorderLayout.NORTH);
+        linhaConta.add(comboConta, BorderLayout.CENTER);
+        linhaConta.setAlignmentX(Component.LEFT_ALIGNMENT);
+        linhaConta.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, linhaConta.getPreferredSize().height));
+
+        linhaDestino = Tema.campoComRotulo("Conta de destino", comboDestino);
+        linhaCategoria = Tema.campoComRotulo("Categoria", comboCategoria);
+
+        JPanel valorEData = new JPanel(new GridLayout(1, 2, 12, 0));
+        valorEData.setOpaque(false);
+        valorEData.add(Tema.campoComRotulo("Valor (R$)", campoValor));
+        valorEData.add(Tema.campoComRotulo("Data (dd/mm/aaaa)", campoData));
+        valorEData.setAlignmentX(Component.LEFT_ALIGNMENT);
+        valorEData.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, valorEData.getPreferredSize().height));
+
+        form.add(linhaConta);
+        form.add(Box.createVerticalStrut(12));
+        form.add(linhaDestino);
+        form.add(Box.createVerticalStrut(12));
+        form.add(Tema.campoComRotulo("Descrição", campoDescricao));
+        form.add(Box.createVerticalStrut(12));
+        form.add(valorEData);
+        form.add(Box.createVerticalStrut(12));
+        form.add(linhaCategoria);
+        form.add(Box.createVerticalGlue());
+        return form;
+    }
+
+    private JPanel montarBotoes() {
+        JPanel acoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        acoes.setOpaque(false);
+        JButton btnCancelar = Tema.botaoSecundario("Cancelar");
+        btnCancelar.addActionListener(e -> dispose());
+        JButton btnSalvar = Tema.botaoDestaque(emEdicao == null ? "Enviar" : "Salvar alterações");
+        btnSalvar.addActionListener(e -> salvar());
+        acoes.add(btnCancelar);
+        acoes.add(btnSalvar);
+        getRootPane().setDefaultButton(btnSalvar); // Enter também salva
+        return acoes;
+    }
+
+    private void selecionarOutraConta(JComboBox<Conta> combo, Conta diferenteDe) {
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            if (combo.getItemAt(i) != diferenteDe) {
+                combo.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    /** Mostra/esconde campos conforme o tipo escolhido. */
+    private void aplicarTipo(String novoTipo) {
+        if (emEdicao == null) {
+            tipo = novoTipo;
+        }
+        btnReceita.setSelected(RECEITA.equals(tipo));
+        btnDespesa.setSelected(DESPESA.equals(tipo));
+        btnTransferencia.setSelected(TRANSFERENCIA.equals(tipo));
+        for (JToggleButton b : new JToggleButton[]{btnReceita, btnDespesa, btnTransferencia}) {
+            b.setBackground(b.isSelected() ? Tema.MARROM_BOTAO : Tema.CAMPO_ESCURO);
+            b.setForeground(b.isSelected() || emEdicao == null ? Tema.TEXTO : Tema.TEXTO_SUAVE.darker());
+            b.setBorder(b.isSelected()
+                    ? BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Tema.BORDA_CLARA, 2),
+                            new EmptyBorder(6, 6, 6, 6))
+                    : new EmptyBorder(8, 8, 8, 8));
+        }
+
+        boolean transferencia = TRANSFERENCIA.equals(tipo);
+        lblConta.setText(transferencia ? "Conta de origem" : "Conta");
+        linhaDestino.setVisible(transferencia);
+        linhaCategoria.setVisible(!transferencia); // o Menu também não usa categoria em transferências
+        revalidate();
+        repaint();
+    }
+
+    private void preencherParaEdicao() {
+        campoDescricao.setText(emEdicao.getDescricao() == null ? "" : emEdicao.getDescricao());
+        campoValor.setText(emEdicao.getValor().toPlainString().replace('.', ','));
+        campoData.setText(emEdicao.getData().format(Tema.FORMATO_DATA));
+        if (emEdicao.getCategoria() != null) {
+            for (int i = 0; i < comboCategoria.getItemCount(); i++) {
+                if (comboCategoria.getItemAt(i) instanceof Categoria c && c.getId() == emEdicao.getCategoria().getId()) {
+                    comboCategoria.setSelectedIndex(i);
+                }
+            }
+        }
+        if (emEdicao instanceof Transferencia tr) {
+            comboConta.setSelectedItem(tr.getOrigem());
+            comboDestino.setSelectedItem(tr.getDestino());
+        }
+        // Na edição não dá para trocar tipo nem contas (aplicarTipo ignora os cliques no seletor)
+        comboConta.setEnabled(false);
+        comboDestino.setEnabled(false);
+    }
+
+    private void salvar() {
+        try {
+            LocalDate data = Tema.lerData(campoData.getText(), true);
+            BigDecimal valor = Tema.lerValor(campoValor.getText());
+            String descricao = campoDescricao.getText().trim();
+            if (descricao.isEmpty()) {
+                throw new IllegalArgumentException("Informe uma descrição.");
+            }
+            Object escolha = comboCategoria.getSelectedItem();
+            Categoria categoria = (escolha instanceof Categoria c) ? c : null;
+
+            if (emEdicao != null) {
+                if (emEdicao instanceof Transferencia) {
+                    categoria = emEdicao.getCategoria();
+                }
+                contaDaEdicao.editarTransacao(emEdicao.getId(), data, valor, descricao, categoria);
+            } else {
+                Conta conta = (Conta) comboConta.getSelectedItem();
+                if (conta == null) {
+                    throw new IllegalArgumentException("Escolha a conta.");
+                }
+                switch (tipo) {
+                    case RECEITA -> conta.adicionarTransacao(
+                            new Receita(Transacao.getProximoId(), data, valor, descricao, categoria));
+                    case DESPESA -> conta.adicionarTransacao(
+                            new Despesa(Transacao.getProximoId(), data, valor, descricao, categoria));
+                    case TRANSFERENCIA -> {
+                        Conta destino = (Conta) comboDestino.getSelectedItem();
+                        conta.adicionarTransacao(new Transferencia(data, valor, descricao, null, conta, destino));
+                    }
+                    default -> throw new IllegalStateException("Tipo desconhecido: " + tipo);
+                }
+            }
+            salvaComSucesso = true;
+            dispose();
+        } catch (RuntimeException e) {
+            // Mostra a mensagem das exceções do projeto (SaldoInsuficiente, ValorInvalido, TransferenciaInvalida...)
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Não foi possível salvar", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    public boolean isSalvaComSucesso() {
+        return salvaComSucesso;
+    }
+}
